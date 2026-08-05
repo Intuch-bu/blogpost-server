@@ -1,4 +1,6 @@
-const express = require('express');
+import 'dotenv/config';
+import express from 'express';
+import { pool } from './utils/db.js';
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -21,9 +23,49 @@ app.get('/profiles', (req, res) => {
   });
 });
 
+// GET /test-db endpoint - Query database time
+app.get('/test-db', async (req, res) => {
+  try {
+    const result = await pool.query('SELECT NOW()');
+    res.status(200).json({
+      success: true,
+      message: 'Database connected successfully',
+      dbTime: result.rows[0].now
+    });
+  } catch (error) {
+    console.error('Database connection error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Database connection failed',
+      error: error.message
+    });
+  }
+});
+
+// POST /test-db endpoint - Echo payload and verify database
+app.post('/test-db', async (req, res) => {
+  try {
+    const payload = req.body;
+    const result = await pool.query('SELECT NOW()');
+    res.status(200).json({
+      success: true,
+      message: 'POST request to database successful',
+      receivedData: payload,
+      dbTime: result.rows[0].now
+    });
+  } catch (error) {
+    console.error('Database POST query error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Database query failed',
+      error: error.message
+    });
+  }
+});
+
 // Start server
 app.listen(PORT, () => {
   console.log(`Server is running on http://localhost:${PORT}`);
 });
 
-module.exports = app;
+export default app;
