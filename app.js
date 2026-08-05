@@ -1,4 +1,5 @@
 import express from 'express';
+import cors from 'cors';
 import { pool } from './utils/db.js';
 
 const app = express();
@@ -6,6 +7,21 @@ const PORT = process.env.PORT || 4000;
 
 // Middleware for parsing JSON request bodies
 app.use(express.json());
+
+app.use(
+  cors({
+    origin: [
+      "http://localhost:5173",
+      "http://localhost:3000",
+      "https://blogpost-server-flax.vercel.app/",
+    ],
+  })
+);
+
+//Health
+app.get("/health", (req, res) => {
+  res.status(200).json({ message: "OK" });
+});
 
 // Root test route
 app.get('/', (req, res) => {
