@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import { pool } from './utils/db.js';
 import postRouter from './routes/postRouter.js';
+import categoryRouter from './routes/categoryRouter.js';
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -79,7 +80,8 @@ app.post('/test-db', async (req, res) => {
   }
 });
 
-// Mount post routes
+// Mount routes
+app.use('/categories', categoryRouter);
 app.use('/posts', postRouter);
 
 // Start server
