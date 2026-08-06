@@ -1,5 +1,6 @@
 import express from 'express';
 import { pool } from '../utils/db.js';
+import { authenticateUser } from '../middlewares/authenticateUser.js';
 
 const categoryRouter = express.Router();
 
@@ -19,7 +20,7 @@ categoryRouter.get('/', async (req, res) => {
 });
 
 // POST /categories - Create a new category
-categoryRouter.post('/', async (req, res) => {
+categoryRouter.post('/', authenticateUser, async (req, res) => {
   const { name } = req.body;
 
   if (!name || typeof name !== 'string' || !name.trim()) {
@@ -60,7 +61,7 @@ categoryRouter.post('/', async (req, res) => {
 });
 
 // PUT /categories/:id - Update category by ID
-categoryRouter.put('/:id', async (req, res) => {
+categoryRouter.put('/:id', authenticateUser, async (req, res) => {
   const { id } = req.params;
   const { name } = req.body;
 
@@ -108,7 +109,7 @@ categoryRouter.put('/:id', async (req, res) => {
 });
 
 // DELETE /categories/:id - Delete category by ID
-categoryRouter.delete('/:id', async (req, res) => {
+categoryRouter.delete('/:id', authenticateUser, async (req, res) => {
   const { id } = req.params;
 
   try {

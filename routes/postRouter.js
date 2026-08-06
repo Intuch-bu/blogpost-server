@@ -1,6 +1,7 @@
 import express from 'express';
 import { pool } from '../utils/db.js';
 import { validatePostData } from '../middlewares/validatePostData.js';
+import { authenticateUser } from '../middlewares/authenticateUser.js';
 
 const postRouter = express.Router();
 
@@ -126,7 +127,7 @@ async function getOrCreateCategoryId(categoryInput) {
 }
 
 // POST /posts - Create a new blog post
-postRouter.post('/', validatePostData, async (req, res) => {
+postRouter.post('/', authenticateUser, validatePostData, async (req, res) => {
   const { title, image, category, category_id, description, content, status_id } = req.body;
   const categoryVal = category !== undefined ? category : category_id;
 
@@ -151,7 +152,7 @@ postRouter.post('/', validatePostData, async (req, res) => {
 });
 
 // PUT /posts/:postId - Update an existing blog post by ID
-postRouter.put('/:postId', validatePostData, async (req, res) => {
+postRouter.put('/:postId', authenticateUser, validatePostData, async (req, res) => {
   const { postId } = req.params;
   const { title, image, category, category_id, description, content, status_id } = req.body;
   const categoryVal = category !== undefined ? category : category_id;
@@ -184,7 +185,7 @@ postRouter.put('/:postId', validatePostData, async (req, res) => {
 });
 
 // DELETE /posts/:postId - Delete a blog post by ID
-postRouter.delete('/:postId', async (req, res) => {
+postRouter.delete('/:postId', authenticateUser, async (req, res) => {
   const { postId } = req.params;
 
   try {
