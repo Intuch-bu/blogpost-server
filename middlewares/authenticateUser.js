@@ -23,7 +23,7 @@ export async function authenticateUser(req, res, next) {
     req.user = {
       id: data.user.id,
       email: data.user.email,
-      role: data.user.user_metadata?.role || 'member',
+      role: data.user.user_metadata?.role || 'user',
     };
 
     next();

@@ -6,7 +6,11 @@ const commentRouter = express.Router({ mergeParams: true });
 
 // GET /posts/:postId/comments - Get all comments for a post
 commentRouter.get('/', async (req, res) => {
-  const { postId } = req.params;
+  const postId = parseInt(req.params.postId, 10);
+
+  if (isNaN(postId)) {
+    return res.status(400).json({ message: 'Invalid post ID' });
+  }
 
   try {
     const query = `
@@ -32,9 +36,13 @@ commentRouter.get('/', async (req, res) => {
 
 // POST /posts/:postId/comments - Create a new comment on a post
 commentRouter.post('/', authenticateUser, async (req, res) => {
-  const { postId } = req.params;
+  const postId = parseInt(req.params.postId, 10);
   const { comment_text } = req.body;
   const userId = req.user.id;
+
+  if (isNaN(postId)) {
+    return res.status(400).json({ message: 'Invalid post ID' });
+  }
 
   if (!comment_text || typeof comment_text !== 'string' || !comment_text.trim()) {
     return res.status(400).json({

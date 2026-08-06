@@ -110,8 +110,12 @@ postRouter.get('/:postId', async (req, res) => {
 
 // GET /posts/:postId/like-status - Get like status for current user and total likes
 postRouter.get('/:postId/like-status', async (req, res) => {
-  const { postId } = req.params;
+  const postId = parseInt(req.params.postId, 10);
   const authHeader = req.headers.authorization;
+
+  if (isNaN(postId)) {
+    return res.status(400).json({ message: 'Invalid post ID' });
+  }
 
   try {
     const postResult = await pool.query('SELECT likes_count FROM posts WHERE id = $1', [postId]);
@@ -147,8 +151,12 @@ postRouter.get('/:postId/like-status', async (req, res) => {
 
 // POST /posts/:postId/like - Toggle like on a post for authenticated user
 postRouter.post('/:postId/like', authenticateUser, async (req, res) => {
-  const { postId } = req.params;
+  const postId = parseInt(req.params.postId, 10);
   const userId = req.user.id;
+
+  if (isNaN(postId)) {
+    return res.status(400).json({ message: 'Invalid post ID' });
+  }
 
   try {
     const postCheck = await pool.query('SELECT likes_count FROM posts WHERE id = $1', [postId]);

@@ -20,13 +20,10 @@ userRouter.get('/profile', authenticateUser, async (req, res) => {
       });
     }
 
-    // Auto-create user profile from Supabase Auth metadata
-    const { data: authData } = await supabase.auth.admin.getUserById(userId);
-    const metadata = authData?.user?.user_metadata || {};
-
-    const name = metadata.name || userEmail.split('@')[0];
-    const username = metadata.username || userEmail.split('@')[0];
-    const role = metadata.role || 'member';
+    // Auto-create user profile from req.user
+    const name = userEmail ? userEmail.split('@')[0] : 'User';
+    const username = userEmail ? userEmail.split('@')[0] : `user_${userId.slice(0, 8)}`;
+    const role = (req.user.role && req.user.role !== 'member') ? req.user.role : 'user';
 
     const insertResult = await pool.query(
       `INSERT INTO users (id, username, name, profile_pic, role)
