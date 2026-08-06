@@ -4,6 +4,8 @@ import { pool } from './utils/db.js';
 import postRouter from './routes/postRouter.js';
 import categoryRouter from './routes/categoryRouter.js';
 import userRouter from './routes/userRouter.js';
+import commentRouter from './routes/commentRouter.js';
+import notificationRouter from './routes/notificationRouter.js';
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -84,7 +86,9 @@ app.post('/test-db', async (req, res) => {
 // Mount routes
 app.use('/users', userRouter);
 app.use('/categories', categoryRouter);
+app.use('/posts/:postId/comments', commentRouter);
 app.use('/posts', postRouter);
+app.use('/notifications', notificationRouter);
 
 // Start server
 app.listen(PORT, () => {

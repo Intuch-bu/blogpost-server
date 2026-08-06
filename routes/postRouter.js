@@ -108,6 +108,96 @@ postRouter.get('/:postId', async (req, res) => {
   }
 });
 
+// GET /posts/:postId/like-status - Get like status for current user and total likes
+postRouter.get('/:postId/like-status', async (req, res) => {
+  const { postId } = req.params;
+  const authHeader = req.headers.authorization;
+
+  try {
+    const postResult = await pool.query('SELECT likes_count FROM posts WHERE id = $1', [postId]);
+    if (postResult.rows.length === 0) {
+      return res.status(404).json({ message: 'Post not found' });
+    }
+
+    const likesCount = postResult.rows[0].likes_count || 0;
+    let isLiked = false;
+
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.replace('Bearer ', '');
+      const { supabase } = await import('../utils/supabaseClient.js');
+      const { data } = await supabase.auth.getUser(token);
+      if (data?.user) {
+        const checkLike = await pool.query(
+          'SELECT id FROM likes WHERE post_id = $1 AND user_id = $2',
+          [postId, data.user.id]
+        );
+        isLiked = checkLike.rows.length > 0;
+      }
+    }
+
+    return res.status(200).json({
+      likes_count: likesCount,
+      isLiked
+    });
+  } catch (error) {
+    console.error('Get like status error:', error);
+    return res.status(500).json({ message: 'Server could not get like status' });
+  }
+});
+
+// POST /posts/:postId/like - Toggle like on a post for authenticated user
+postRouter.post('/:postId/like', authenticateUser, async (req, res) => {
+  const { postId } = req.params;
+  const userId = req.user.id;
+
+  try {
+    const postCheck = await pool.query('SELECT likes_count FROM posts WHERE id = $1', [postId]);
+    if (postCheck.rows.length === 0) {
+      return res.status(404).json({ message: 'Post not found' });
+    }
+
+    const checkLike = await pool.query(
+      'SELECT id FROM likes WHERE post_id = $1 AND user_id = $2',
+      [postId, userId]
+    );
+
+    let isLiked = false;
+    let newLikesCount = 0;
+
+    if (checkLike.rows.length > 0) {
+      // Un-like
+      await pool.query('DELETE FROM likes WHERE post_id = $1 AND user_id = $2', [postId, userId]);
+      const updateResult = await pool.query(
+        'UPDATE posts SET likes_count = GREATEST(COALESCE(likes_count, 1) - 1, 0) WHERE id = $1 RETURNING likes_count',
+        [postId]
+      );
+      newLikesCount = updateResult.rows[0].likes_count;
+      isLiked = false;
+    } else {
+      // Like
+      await pool.query(
+        'INSERT INTO likes (post_id, user_id) VALUES ($1, $2)',
+        [postId, userId]
+      );
+      const updateResult = await pool.query(
+        'UPDATE posts SET likes_count = COALESCE(likes_count, 0) + 1 WHERE id = $1 RETURNING likes_count',
+        [postId]
+      );
+      newLikesCount = updateResult.rows[0].likes_count;
+      isLiked = true;
+    }
+
+    return res.status(200).json({
+      message: isLiked ? 'Liked post' : 'Unliked post',
+      isLiked,
+      likes_count: newLikesCount
+    });
+  } catch (error) {
+    console.error('Toggle like error:', error);
+    return res.status(500).json({ message: 'Server could not toggle like' });
+  }
+});
+
 // Helper function to resolve or create category_id from category string or number
 async function getOrCreateCategoryId(categoryInput) {
   if (typeof categoryInput === 'number' || (!isNaN(categoryInput) && typeof categoryInput !== 'boolean')) {
