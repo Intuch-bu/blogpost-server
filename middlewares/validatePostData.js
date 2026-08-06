@@ -1,5 +1,5 @@
 export function validatePostData(req, res, next) {
-  const { title, image, category_id, description, content, status_id } = req.body;
+  const { title, image, category, category_id, description, content, status_id } = req.body;
 
   // title: required, must be string
   if (title === undefined || title === null) {
@@ -17,12 +17,13 @@ export function validatePostData(req, res, next) {
     return res.status(400).json({ message: 'Image must be a string' });
   }
 
-  // category_id: required, must be number
-  if (category_id === undefined || category_id === null) {
+  // category: required, must be string (or category_id if number)
+  const categoryVal = category !== undefined ? category : category_id;
+  if (categoryVal === undefined || categoryVal === null) {
     return res.status(400).json({ message: 'Category is required' });
   }
-  if (typeof category_id !== 'number') {
-    return res.status(400).json({ message: 'Category must be a number' });
+  if (category !== undefined && typeof category !== 'string') {
+    return res.status(400).json({ message: 'Category must be a string' });
   }
 
   // description: required, must be string
