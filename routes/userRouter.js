@@ -10,6 +10,16 @@ const upload = multer({
   limits: { fileSize: 5 * 1024 * 1024 }
 });
 
+// Run column migration for bio and bio_extra
+(async () => {
+  try {
+    await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT;');
+    await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS bio_extra TEXT;');
+  } catch (err) {
+    console.warn('Bio column migration check:', err.message);
+  }
+})();
+
 // GET /users/profile - Get authenticated user's profile (auto-create if not exists)
 userRouter.get('/profile', authenticateUser, async (req, res) => {
   const userId = req.user.id;
@@ -31,10 +41,10 @@ userRouter.get('/profile', authenticateUser, async (req, res) => {
     const role = (req.user.role && req.user.role !== 'member') ? req.user.role : 'user';
 
     const insertResult = await pool.query(
-      `INSERT INTO users (id, username, name, profile_pic, role)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO users (id, username, name, profile_pic, role, bio, bio_extra)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
-      [userId, username, name, '', role]
+      [userId, username, name, '', role, '', '']
     );
 
     return res.status(201).json({
@@ -51,7 +61,7 @@ userRouter.get('/profile', authenticateUser, async (req, res) => {
 // PUT /users/profile - Update authenticated user's profile
 userRouter.put('/profile', authenticateUser, async (req, res) => {
   const userId = req.user.id;
-  const { name, username, profile_pic } = req.body;
+  const { name, username, profile_pic, bio, bio_extra } = req.body;
 
   if (!name || !name.trim()) {
     return res.status(400).json({
@@ -81,10 +91,10 @@ userRouter.put('/profile', authenticateUser, async (req, res) => {
 
     const updateResult = await pool.query(
       `UPDATE users
-       SET name = $1, username = $2, profile_pic = $3
-       WHERE id = $4
+       SET name = $1, username = $2, profile_pic = $3, bio = $4, bio_extra = $5
+       WHERE id = $6
        RETURNING *`,
-      [name.trim(), username.trim(), profile_pic || '', userId]
+      [name.trim(), username.trim(), profile_pic || '', bio || '', bio_extra || '', userId]
     );
 
     if (updateResult.rowCount === 0) {
