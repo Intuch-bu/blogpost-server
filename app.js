@@ -14,21 +14,7 @@ const PORT = process.env.PORT || 4000;
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (
-        !origin ||
-        origin.includes("localhost") ||
-        origin.endsWith(".vercel.app")
-      ) {
-        callback(null, true);
-      } else {
-        callback(null, true);
-      }
-    },
-  })
-);
+app.use(cors());
 
 //Health
 app.get("/health", (req, res) => {
