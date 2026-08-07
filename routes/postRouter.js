@@ -5,6 +5,24 @@ import { authenticateUser } from '../middlewares/authenticateUser.js';
 
 const postRouter = express.Router();
 
+async function getAdminAuthor() {
+  try {
+    const res = await pool.query(
+      "SELECT name, username, profile_pic, bio, bio_extra FROM users ORDER BY id ASC LIMIT 1"
+    );
+    if (res.rows.length > 0) {
+      return {
+        author_name: res.rows[0].name || res.rows[0].username || 'intuch.bu',
+        author_avatar: res.rows[0].profile_pic || '',
+        author_bio: res.rows[0].bio || ''
+      };
+    }
+  } catch (err) {
+    console.warn("Get admin author error:", err.message);
+  }
+  return { author_name: 'intuch.bu', author_avatar: '', author_bio: '' };
+}
+
 // GET /posts - Get all blog posts with pagination, category filter & keyword search
 postRouter.get('/', async (req, res) => {
   const page = parseInt(req.query.page, 10) || 1;
@@ -60,6 +78,15 @@ postRouter.get('/', async (req, res) => {
     const postsParams = [...queryParams, limit, offset];
     const postsResult = await pool.query(postsQuery, postsParams);
 
+    const adminAuthor = await getAdminAuthor();
+    const enrichedPosts = postsResult.rows.map(post => ({
+      ...post,
+      author_name: adminAuthor.author_name,
+      author_avatar: adminAuthor.author_avatar,
+      author_bio: adminAuthor.author_bio,
+      author: adminAuthor.author_name
+    }));
+
     const nextPage = page < totalPages ? page + 1 : null;
 
     return res.status(200).json({
@@ -67,7 +94,7 @@ postRouter.get('/', async (req, res) => {
       totalPages,
       currentPage: page,
       limit,
-      posts: postsResult.rows,
+      posts: enrichedPosts,
       nextPage
     });
   } catch (error) {
@@ -97,8 +124,17 @@ postRouter.get('/:postId', async (req, res) => {
       });
     }
 
+    const adminAuthor = await getAdminAuthor();
+    const postData = {
+      ...result.rows[0],
+      author_name: adminAuthor.author_name,
+      author_avatar: adminAuthor.author_avatar,
+      author_bio: adminAuthor.author_bio,
+      author: adminAuthor.author_name
+    };
+
     return res.status(200).json({
-      data: result.rows[0]
+      data: postData
     });
   } catch (error) {
     console.error('Database get single post error:', error);

@@ -35,14 +35,44 @@ notificationRouter.get('/', async (req, res) => {
     // 2. Format comment notifications
     const commentNotifications = commentsResult.rows.map((c) => ({
       id: `comment-${c.id}`,
+      type: 'comment',
       title: c.user_name || 'A user',
       message: `Commented on the article '${c.post_title || 'Untitled'}'`,
       time: getRelativeTime(c.created_at),
       avatar: c.user_avatar || '',
-      timestamp: new Date(c.created_at).getTime()
+      postId: c.post_id,
+      timestamp: c.created_at ? new Date(c.created_at).getTime() : Date.now()
     }));
 
-    // 3. Fetch recent posts
+    // 3. Fetch recent likes
+    let likeNotifications = [];
+    try {
+      const likesQuery = `
+        SELECT likes.id, likes.post_id,
+               posts.title AS post_title,
+               users.name AS user_name, users.profile_pic AS user_avatar
+        FROM likes
+        LEFT JOIN posts ON likes.post_id = posts.id
+        LEFT JOIN users ON likes.user_id = users.id
+        ORDER BY likes.id DESC
+        LIMIT 10
+      `;
+      const likesResult = await pool.query(likesQuery);
+      likeNotifications = likesResult.rows.map((l) => ({
+        id: `like-${l.id}`,
+        type: 'like',
+        title: l.user_name || 'A user',
+        message: `Liked the article '${l.post_title || 'Untitled'}'`,
+        time: 'Recently',
+        avatar: l.user_avatar || '',
+        postId: l.post_id,
+        timestamp: Date.now() - 10000
+      }));
+    } catch (err) {
+      console.warn('Could not fetch likes notifications:', err.message);
+    }
+
+    // 4. Fetch recent posts
     const postsQuery = `
       SELECT posts.id, posts.title, posts.date, posts.image
       FROM posts
@@ -53,17 +83,19 @@ notificationRouter.get('/', async (req, res) => {
 
     const postNotifications = postsResult.rows.map((p) => ({
       id: `post-${p.id}`,
+      type: 'post',
       title: 'System',
       message: `Published a new article '${p.title || 'Untitled'}'`,
       time: getRelativeTime(p.date),
       avatar: p.image || '',
-      timestamp: p.date ? new Date(p.date).getTime() : 0
+      postId: p.id,
+      timestamp: p.date ? new Date(p.date).getTime() : Date.now()
     }));
 
     // Combine and sort by timestamp DESC
-    const allNotifications = [...commentNotifications, ...postNotifications]
+    const allNotifications = [...commentNotifications, ...likeNotifications, ...postNotifications]
       .sort((a, b) => b.timestamp - a.timestamp)
-      .slice(0, 10);
+      .slice(0, 15);
 
     return res.status(200).json({
       data: allNotifications
