@@ -10,8 +10,9 @@ import notificationRouter from './routes/notificationRouter.js';
 const app = express();
 const PORT = process.env.PORT || 4000;
 
-// Middleware for parsing JSON request bodies
-app.use(express.json());
+// Middleware for parsing JSON and urlencoded request bodies
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
 app.use(
   cors({
