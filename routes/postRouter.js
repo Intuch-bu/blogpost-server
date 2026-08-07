@@ -5,6 +5,15 @@ import { authenticateUser } from '../middlewares/authenticateUser.js';
 
 const postRouter = express.Router();
 
+// Migration: Ensure user_id column exists on posts table
+(async () => {
+  try {
+    await pool.query('ALTER TABLE posts ADD COLUMN IF NOT EXISTS user_id TEXT;');
+  } catch (err) {
+    console.warn('Posts user_id column migration:', err.message);
+  }
+})();
+
 async function getAdminAuthor() {
   try {
     const res = await pool.query(
@@ -21,6 +30,26 @@ async function getAdminAuthor() {
     console.warn("Get admin author error:", err.message);
   }
   return { author_name: 'intuch.bu', author_avatar: '', author_bio: '' };
+}
+
+async function resolvePostAuthor(userId, fallbackAdmin) {
+  if (!userId) return fallbackAdmin;
+  try {
+    const res = await pool.query(
+      "SELECT name, username, profile_pic, bio, bio_extra FROM users WHERE id::text = $1 LIMIT 1",
+      [String(userId)]
+    );
+    if (res.rows.length > 0) {
+      return {
+        author_name: res.rows[0].name || res.rows[0].username || fallbackAdmin.author_name,
+        author_avatar: res.rows[0].profile_pic || fallbackAdmin.author_avatar,
+        author_bio: res.rows[0].bio || fallbackAdmin.author_bio
+      };
+    }
+  } catch (err) {
+    console.warn("Resolve post author error:", err.message);
+  }
+  return fallbackAdmin;
 }
 
 // GET /posts - Get all blog posts with pagination, category filter & keyword search
@@ -79,13 +108,19 @@ postRouter.get('/', async (req, res) => {
     const postsResult = await pool.query(postsQuery, postsParams);
 
     const adminAuthor = await getAdminAuthor();
-    const enrichedPosts = postsResult.rows.map(post => ({
-      ...post,
-      author_name: adminAuthor.author_name,
-      author_avatar: adminAuthor.author_avatar,
-      author_bio: adminAuthor.author_bio,
-      author: adminAuthor.author_name
-    }));
+
+    const enrichedPosts = await Promise.all(
+      postsResult.rows.map(async (post) => {
+        const authorInfo = await resolvePostAuthor(post.user_id, adminAuthor);
+        return {
+          ...post,
+          author_name: authorInfo.author_name,
+          author_avatar: authorInfo.author_avatar,
+          author_bio: authorInfo.author_bio,
+          author: authorInfo.author_name
+        };
+      })
+    );
 
     const nextPage = page < totalPages ? page + 1 : null;
 
@@ -124,13 +159,16 @@ postRouter.get('/:postId', async (req, res) => {
       });
     }
 
+    const post = result.rows[0];
     const adminAuthor = await getAdminAuthor();
+    const authorInfo = await resolvePostAuthor(post.user_id, adminAuthor);
+
     const postData = {
-      ...result.rows[0],
-      author_name: adminAuthor.author_name,
-      author_avatar: adminAuthor.author_avatar,
-      author_bio: adminAuthor.author_bio,
-      author: adminAuthor.author_name
+      ...post,
+      author_name: authorInfo.author_name,
+      author_avatar: authorInfo.author_avatar,
+      author_bio: authorInfo.author_bio,
+      author: authorInfo.author_name
     };
 
     return res.status(200).json({
@@ -264,14 +302,15 @@ async function getOrCreateCategoryId(categoryInput) {
 postRouter.post('/', authenticateUser, validatePostData, async (req, res) => {
   const { title, image, category, category_id, description, content, status_id } = req.body;
   const categoryVal = category !== undefined ? category : category_id;
+  const userId = req.user?.id || null;
 
   try {
     const finalCategoryId = await getOrCreateCategoryId(categoryVal);
     const query = `
-      INSERT INTO posts (title, image, category_id, description, content, status_id)
-      VALUES ($1, $2, $3, $4, $5, $6)
+      INSERT INTO posts (title, image, category_id, description, content, status_id, user_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
     `;
-    const values = [title, image, finalCategoryId, description, content, status_id];
+    const values = [title, image, finalCategoryId, description, content, status_id, userId];
     await pool.query(query, values);
 
     return res.status(201).json({
