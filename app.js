@@ -14,14 +14,18 @@ const PORT = process.env.PORT || 4000;
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
+const allowedOrigins = [
+  "https://intuchs-codex.vercel.app",
+  "https://blogpost-server-flax.vercel.app",
+];
+
+if (process.env.NODE_ENV !== "production") {
+  allowedOrigins.push("http://localhost:5173", "http://localhost:3000");
+}
+
 app.use(
   cors({
-    origin: [
-      "http://localhost:5173",
-      "http://localhost:3000",
-      "https://intuchs-codex.vercel.app",
-      "https://blogpost-server-flax.vercel.app",
-    ],
+    origin: allowedOrigins,
   })
 );
 
