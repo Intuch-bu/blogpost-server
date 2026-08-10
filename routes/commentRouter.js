@@ -1,6 +1,7 @@
 import express from 'express';
 import { pool } from '../utils/db.js';
 import { authenticateUser } from '../middlewares/authenticateUser.js';
+import { createCommentNotification } from '../utils/notificationHelper.js';
 
 const commentRouter = express.Router({ mergeParams: true });
 
@@ -65,6 +66,16 @@ commentRouter.post('/', authenticateUser, async (req, res) => {
       [userId]
     );
     const userInfo = userResult.rows[0] || {};
+    const actorUser = {
+      id: userId,
+      name: userInfo.name || req.user.email.split('@')[0],
+      username: userInfo.username || req.user.email.split('@')[0]
+    };
+
+    // Trigger notification asynchronously
+    createCommentNotification(newComment, actorUser).catch((err) =>
+      console.warn('Comment notification trigger failed:', err.message)
+    );
 
     return res.status(201).json({
       message: 'Comment posted successfully',

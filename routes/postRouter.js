@@ -4,6 +4,7 @@ import { pool } from '../utils/db.js';
 import { supabaseAdmin } from '../utils/supabaseClient.js';
 import { validatePostData } from '../middlewares/validatePostData.js';
 import { authenticateUser } from '../middlewares/authenticateUser.js';
+import { createPostPublishedNotification } from '../utils/notificationHelper.js';
 
 const postRouter = express.Router();
 
@@ -387,9 +388,17 @@ postRouter.post('/', authenticateUser, validatePostData, async (req, res) => {
     const query = `
       INSERT INTO posts (title, image, category_id, description, content, status_id, user_id)
       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      RETURNING id, title
     `;
     const values = [title, image, finalCategoryId, description, content, status_id, userId];
-    await pool.query(query, values);
+    const insertResult = await pool.query(query, values);
+    const newPost = insertResult.rows[0];
+
+    if (Number(status_id) === 1 && newPost) {
+      createPostPublishedNotification(newPost).catch((err) =>
+        console.warn('Post notification trigger failed:', err.message)
+      );
+    }
 
     return res.status(201).json({
       message: 'Created post successfully'
