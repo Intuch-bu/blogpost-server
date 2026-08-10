@@ -73,33 +73,31 @@ postRouter.post('/upload', authenticateUser, upload.single('file'), async (req, 
 async function getAdminAuthor() {
   try {
     const res = await pool.query(
-      "SELECT name, username, profile_pic, bio, bio_extra FROM users ORDER BY id ASC LIMIT 1"
+      "SELECT name, username, profile_pic FROM users ORDER BY id ASC LIMIT 1"
     );
     if (res.rows.length > 0) {
       return {
         author_name: res.rows[0].name || res.rows[0].username || 'intuch.bu',
-        author_avatar: res.rows[0].profile_pic || '',
-        author_bio: res.rows[0].bio || ''
+        author_avatar: res.rows[0].profile_pic || ''
       };
     }
   } catch (err) {
     console.warn("Get admin author error:", err.message);
   }
-  return { author_name: 'intuch.bu', author_avatar: '', author_bio: '' };
+  return { author_name: 'intuch.bu', author_avatar: '' };
 }
 
 async function resolvePostAuthor(userId, fallbackAdmin) {
   if (!userId) return fallbackAdmin;
   try {
     const res = await pool.query(
-      "SELECT name, username, profile_pic, bio, bio_extra FROM users WHERE id::text = $1 LIMIT 1",
+      "SELECT name, username, profile_pic FROM users WHERE id::text = $1 LIMIT 1",
       [String(userId)]
     );
     if (res.rows.length > 0) {
       return {
         author_name: res.rows[0].name || res.rows[0].username || fallbackAdmin.author_name,
-        author_avatar: res.rows[0].profile_pic || fallbackAdmin.author_avatar,
-        author_bio: res.rows[0].bio || fallbackAdmin.author_bio
+        author_avatar: res.rows[0].profile_pic || fallbackAdmin.author_avatar
       };
     }
   } catch (err) {
@@ -111,8 +109,7 @@ async function resolvePostAuthor(userId, fallbackAdmin) {
 // GET /posts - Get all blog posts with pagination, category filter & keyword search
 postRouter.get('/', async (req, res) => {
   const page = parseInt(req.query.page, 10) || 1;
-  const limit = parseInt(req.query.limit, 10) || 6;
-  const { category, keyword } = req.query;
+  const { category, keyword, status, status_id } = req.query;
 
   const offset = (page - 1) * limit;
 
@@ -120,6 +117,21 @@ postRouter.get('/', async (req, res) => {
     let whereClauses = [];
     let queryParams = [];
     let paramIndex = 1;
+
+    // Filter by status (default to published status_id = 1 unless status=all is specified)
+    const targetStatus = status || status_id;
+    if (targetStatus === 'all') {
+      // Show all statuses (published and draft)
+    } else if (targetStatus === 'draft' || String(targetStatus) === '2') {
+      whereClauses.push(`posts.status_id = $${paramIndex}`);
+      queryParams.push(2);
+      paramIndex++;
+    } else {
+      // Default: Published posts only (status_id = 1)
+      whereClauses.push(`posts.status_id = $${paramIndex}`);
+      queryParams.push(1);
+      paramIndex++;
+    }
 
     if (category) {
       if (!isNaN(category)) {
@@ -172,7 +184,6 @@ postRouter.get('/', async (req, res) => {
           ...post,
           author_name: authorInfo.author_name,
           author_avatar: authorInfo.author_avatar,
-          author_bio: authorInfo.author_bio,
           author: authorInfo.author_name
         };
       })
@@ -216,6 +227,17 @@ postRouter.get('/:postId', async (req, res) => {
     }
 
     const post = result.rows[0];
+
+    // Restrict access to draft posts unless status parameter is explicitly provided
+    if (Number(post.status_id) !== 1) {
+      const statusParam = req.query.status || req.query.status_id;
+      if (statusParam !== 'all' && statusParam !== 'draft' && String(statusParam) !== '2') {
+        return res.status(404).json({
+          message: 'Server could not find a requested post'
+        });
+      }
+    }
+
     const adminAuthor = await getAdminAuthor();
     const authorInfo = await resolvePostAuthor(post.user_id, adminAuthor);
 
@@ -223,7 +245,6 @@ postRouter.get('/:postId', async (req, res) => {
       ...post,
       author_name: authorInfo.author_name,
       author_avatar: authorInfo.author_avatar,
-      author_bio: authorInfo.author_bio,
       author: authorInfo.author_name
     };
 
