@@ -109,6 +109,7 @@ async function resolvePostAuthor(userId, fallbackAdmin) {
 // GET /posts - Get all blog posts with pagination, category filter & keyword search
 postRouter.get('/', async (req, res) => {
   const page = parseInt(req.query.page, 10) || 1;
+  const limit = parseInt(req.query.limit, 10) || 6;
   const { category, keyword, status, status_id } = req.query;
 
   const offset = (page - 1) * limit;
