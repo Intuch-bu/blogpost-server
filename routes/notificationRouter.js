@@ -1,6 +1,6 @@
 import express from 'express';
 import { pool } from '../utils/db.js';
-import { authenticateUser } from '../middlewares/authenticateUser.js';
+import { supabase } from '../utils/supabaseClient.js';
 
 const notificationRouter = express.Router();
 
@@ -17,59 +17,86 @@ function getRelativeTime(timestamp) {
   return `${diffDays} ${diffDays === 1 ? 'day' : 'days'} ago`;
 }
 
-// GET /notifications - Get notifications for authenticated user (or recent fallback)
+// GET /notifications - Get recent activities (likes included ONLY for admin users)
 notificationRouter.get('/', async (req, res) => {
-  // Check optional auth header if provided
   let userId = null;
+  let userRole = 'user';
   const authHeader = req.headers.authorization;
+
   if (authHeader && authHeader.startsWith('Bearer ')) {
     try {
-      const { supabaseAdmin } = await import('../utils/supabaseClient.js');
-      const token = authHeader.split(' ')[1];
-      const { data } = await supabaseAdmin.auth.getUser(token);
+      const token = authHeader.replace('Bearer ', '').trim();
+      const { data } = await supabase.auth.getUser(token);
       if (data?.user) {
         userId = data.user.id;
+        const userRes = await pool.query('SELECT role FROM users WHERE id = $1', [userId]);
+        if (userRes.rows.length > 0) {
+          userRole = userRes.rows[0].role || 'user';
+        } else {
+          userRole = data.user.user_metadata?.role || 'user';
+        }
       }
     } catch (err) {
-      console.warn('Optional auth check error in notifications:', err.message);
+      console.warn('Auth check error in notifications:', err.message);
     }
   }
 
   try {
-    if (userId) {
-      const dbNotificationsQuery = `
-        SELECT notifications.id, notifications.type, notifications.title, notifications.message,
-               notifications.post_id AS "postId", notifications.is_read, notifications.created_at,
-               users.profile_pic AS actor_avatar
-        FROM notifications
-        LEFT JOIN users ON notifications.actor_id = users.id
-        WHERE notifications.user_id = $1
-        ORDER BY notifications.created_at DESC
-        LIMIT 20
-      `;
-      const dbResult = await pool.query(dbNotificationsQuery, [userId]);
+    // 1. Fetch recent comments
+    const commentsQuery = `
+      SELECT comments.id, comments.comment_text, comments.created_at,
+             posts.title AS post_title, posts.id AS post_id,
+             users.name AS user_name, users.profile_pic AS user_avatar
+      FROM comments
+      LEFT JOIN posts ON comments.post_id = posts.id
+      LEFT JOIN users ON comments.user_id = users.id
+      ORDER BY comments.created_at DESC
+      LIMIT 10
+    `;
+    const commentsResult = await pool.query(commentsQuery);
 
-      const formattedNotifications = dbResult.rows.map((n) => ({
-        id: n.id,
-        type: n.type,
-        title: n.title,
-        message: n.message,
-        time: getRelativeTime(n.created_at),
-        avatar: n.actor_avatar || '',
-        postId: n.postId,
-        isRead: n.is_read,
-        timestamp: new Date(n.created_at).getTime()
-      }));
+    const commentNotifications = commentsResult.rows.map((c) => ({
+      id: `comment-${c.id}`,
+      type: 'comment',
+      title: c.user_name || 'A user',
+      message: `Commented on the article '${c.post_title || 'Untitled'}'`,
+      time: getRelativeTime(c.created_at),
+      avatar: c.user_avatar || '',
+      postId: c.post_id,
+      timestamp: c.created_at ? new Date(c.created_at).getTime() : Date.now()
+    }));
 
-      const unreadCount = formattedNotifications.filter((n) => !n.isRead).length;
-
-      return res.status(200).json({
-        data: formattedNotifications,
-        unreadCount
-      });
+    // 2. Fetch recent likes (ONLY for admin users)
+    let likeNotifications = [];
+    if (userRole === 'admin') {
+      try {
+        const likesQuery = `
+          SELECT likes.id, likes.post_id,
+                 posts.title AS post_title,
+                 users.name AS user_name, users.profile_pic AS user_avatar
+          FROM likes
+          LEFT JOIN posts ON likes.post_id = posts.id
+          LEFT JOIN users ON likes.user_id = users.id
+          ORDER BY likes.id DESC
+          LIMIT 10
+        `;
+        const likesResult = await pool.query(likesQuery);
+        likeNotifications = likesResult.rows.map((l) => ({
+          id: `like-${l.id}`,
+          type: 'like',
+          title: l.user_name || 'A user',
+          message: `Liked the article '${l.post_title || 'Untitled'}'`,
+          time: 'Recently',
+          avatar: l.user_avatar || '',
+          postId: l.post_id,
+          timestamp: Date.now() - 10000
+        }));
+      } catch (err) {
+        console.warn('Could not fetch likes notifications:', err.message);
+      }
     }
 
-    // Fallback: Recent global activities if not logged in
+    // 3. Fetch recent published posts
     const postsQuery = `
       SELECT posts.id, posts.title, posts.date, posts.image
       FROM posts
@@ -87,61 +114,21 @@ notificationRouter.get('/', async (req, res) => {
       time: getRelativeTime(p.date),
       avatar: p.image || '',
       postId: p.id,
-      isRead: false,
       timestamp: p.date ? new Date(p.date).getTime() : Date.now()
     }));
 
+    // Combine and sort by timestamp DESC
+    const allNotifications = [...commentNotifications, ...likeNotifications, ...postNotifications]
+      .sort((a, b) => b.timestamp - a.timestamp)
+      .slice(0, 15);
+
     return res.status(200).json({
-      data: postNotifications,
-      unreadCount: postNotifications.length
+      data: allNotifications
     });
   } catch (error) {
     console.error('Get notifications error:', error);
     return res.status(500).json({
       message: 'Server could not fetch notifications'
-    });
-  }
-});
-
-// PATCH /notifications/:id/read - Mark single notification as read
-notificationRouter.patch('/:id/read', authenticateUser, async (req, res) => {
-  const { id } = req.params;
-  const userId = req.user.id;
-
-  try {
-    await pool.query(
-      'UPDATE notifications SET is_read = TRUE WHERE id = $1 AND user_id = $2',
-      [id, userId]
-    );
-
-    return res.status(200).json({
-      message: 'Notification marked as read'
-    });
-  } catch (error) {
-    console.error('Mark notification as read error:', error);
-    return res.status(500).json({
-      message: 'Failed to update notification status'
-    });
-  }
-});
-
-// PATCH /notifications/read-all - Mark all notifications as read for current user
-notificationRouter.patch('/read-all', authenticateUser, async (req, res) => {
-  const userId = req.user.id;
-
-  try {
-    await pool.query(
-      'UPDATE notifications SET is_read = TRUE WHERE user_id = $1',
-      [userId]
-    );
-
-    return res.status(200).json({
-      message: 'All notifications marked as read'
-    });
-  } catch (error) {
-    console.error('Mark all notifications as read error:', error);
-    return res.status(500).json({
-      message: 'Failed to update notifications status'
     });
   }
 });
