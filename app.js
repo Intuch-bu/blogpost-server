@@ -20,7 +20,7 @@ const allowedOrigins = [
 ];
 
 if (process.env.NODE_ENV !== "production") {
-  allowedOrigins.push("http://localhost:5173", "http://localhost:3000");
+  allowedOrigins.push("http://localhost:5173", "http://localhost:5174", "http://localhost:3000");
 }
 
 app.use(

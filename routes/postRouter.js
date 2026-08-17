@@ -1,66 +1,11 @@
 import express from 'express';
-import multer from 'multer';
 import { pool } from '../utils/db.js';
-import { supabaseAdmin } from '../utils/supabaseClient.js';
 import { validatePostData } from '../middlewares/validatePostData.js';
 import { authenticateUser } from '../middlewares/authenticateUser.js';
 import { createPostPublishedNotification } from '../utils/notificationHelper.js';
 
 const postRouter = express.Router();
 
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 }
-});
-
-// POST /posts/upload - Upload post thumbnail image to Supabase Storage
-postRouter.post('/upload', authenticateUser, upload.single('file'), async (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ message: 'No image file uploaded' });
-  }
-
-  const userId = req.user.id;
-  const file = req.file;
-  const fileExt = file.originalname.split('.').pop() || 'jpg';
-  const fileName = `post-${userId}-${Date.now()}.${fileExt}`;
-  const filePath = `thumbnails/${fileName}`;
-
-  try {
-    try {
-      await supabaseAdmin.storage.createBucket('posts', { public: true });
-    } catch {
-      // Bucket might already exist
-    }
-
-    const { error: uploadError } = await supabaseAdmin.storage
-      .from('posts')
-      .upload(filePath, file.buffer, {
-        contentType: file.mimetype,
-        upsert: true
-      });
-
-    if (uploadError) {
-      console.error('Supabase Admin Storage upload error:', uploadError);
-      return res.status(500).json({
-        message: uploadError.message || 'Failed to upload image to Supabase Storage'
-      });
-    }
-
-    const { data: publicUrlData } = supabaseAdmin.storage
-      .from('posts')
-      .getPublicUrl(filePath);
-
-    return res.status(200).json({
-      message: 'Uploaded post image successfully',
-      publicUrl: publicUrlData?.publicUrl
-    });
-  } catch (error) {
-    console.error('Upload post image endpoint error:', error);
-    return res.status(500).json({
-      message: 'Server error during post image upload'
-    });
-  }
-});
 
 // Migration: Ensure user_id column exists on posts table
 (async () => {

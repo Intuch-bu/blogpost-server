@@ -1,14 +1,8 @@
 import express from 'express';
-import multer from 'multer';
 import { pool } from '../utils/db.js';
-import { supabaseAdmin } from '../utils/supabaseClient.js';
 import { authenticateUser } from '../middlewares/authenticateUser.js';
 
 const userRouter = express.Router();
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 }
-});
 
 
 // GET /users/profile - Get authenticated user's profile (auto-create if not exists)
@@ -106,58 +100,5 @@ userRouter.put('/profile', authenticateUser, async (req, res) => {
   }
 });
 
-// POST /users/profile-picture - Upload profile picture to Supabase Storage using Admin Key
-userRouter.post('/profile-picture', authenticateUser, upload.single('file'), async (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ message: 'No image file uploaded' });
-  }
-
-  const userId = req.user.id;
-  const file = req.file;
-  const fileExt = file.originalname.split('.').pop() || 'jpg';
-  const fileName = `${userId}-${Date.now()}.${fileExt}`;
-  const filePath = `avatars/${fileName}`;
-
-  try {
-    // 1. Ensure 'profiles' bucket exists
-    try {
-      await supabaseAdmin.storage.createBucket('profiles', { public: true });
-    } catch {
-      // Bucket might already exist
-    }
-
-    // 2. Upload file buffer to Supabase Storage bypassing RLS using Admin Key
-    const { error: uploadError } = await supabaseAdmin.storage
-      .from('profiles')
-      .upload(filePath, file.buffer, {
-        contentType: file.mimetype,
-        upsert: true
-      });
-
-    if (uploadError) {
-      console.error('Supabase Admin Storage upload error:', uploadError);
-      return res.status(500).json({
-        message: uploadError.message || 'Failed to upload image to Supabase Storage'
-      });
-    }
-
-    // 3. Get Public URL
-    const { data: publicUrlData } = supabaseAdmin.storage
-      .from('profiles')
-      .getPublicUrl(filePath);
-
-    const publicUrl = publicUrlData?.publicUrl;
-
-    return res.status(200).json({
-      message: 'Uploaded profile picture successfully',
-      publicUrl
-    });
-  } catch (error) {
-    console.error('Upload profile picture endpoint error:', error);
-    return res.status(500).json({
-      message: 'Server error during profile picture upload'
-    });
-  }
-});
-
 export default userRouter;
+
